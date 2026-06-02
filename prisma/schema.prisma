@@ -13,18 +13,26 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  password      String?
-  emailVerified DateTime?
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  transactions  Transaction[]
-  categories    Category[]
-  budgets       Budget[]
-  savingsGoals  SavingsGoal[]
+  id                String    @id @default(cuid())
+  name              String?
+  email             String?   @unique
+  password          String?
+  emailVerified     DateTime?
+  image             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  
+  transactions      Transaction[]
+  categories        Category[]
+  budgets           Budget[]
+  savingsGoals      SavingsGoal[]
+  subscriptions     Subscription[]
+  billReminders     BillReminder[]
+  assets            Asset[]
+  liabilities       Liability[]
+  insights          FinancialInsight[]
+  aiConversations   AIConversation[]
+  scenarios         SimulationScenario[]
 }
 
 enum TransactionType {
@@ -38,8 +46,10 @@ model Category {
   type      TransactionType
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
   transactions Transaction[]
   budgets   Budget[]
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -47,21 +57,28 @@ model Category {
 }
 
 model Transaction {
-  id          String   @id @default(cuid())
-  amount      Float
-  description String
-  date        DateTime
-  type        TransactionType
-  isRecurring Boolean  @default(false)
+  id            String   @id @default(cuid())
+  amount        Float
+  description   String
+  date          DateTime
+  type          TransactionType
+  isRecurring   Boolean  @default(false)
   
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // New fields
+  notes         String?
+  receiptUrl    String?
+  tags          String[]
+  merchant      String?
+  paymentMethod String?
   
-  categoryId  String
-  category    Category @relation(fields: [categoryId], references: [id])
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  categoryId    String
+  category      Category @relation(fields: [categoryId], references: [id])
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model Budget {
@@ -93,4 +110,96 @@ model SavingsGoal {
   
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+model Subscription {
+  id          String   @id @default(cuid())
+  name        String
+  cost        Float
+  billingCycle String  @default("monthly") // e.g., monthly, yearly
+  nextBillingDate DateTime?
+  isActive    Boolean  @default(true)
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BillReminder {
+  id          String   @id @default(cuid())
+  name        String
+  amount      Float
+  dueDate     DateTime
+  isPaid      Boolean  @default(false)
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Asset {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // e.g., Cash, Bank Account, Stocks
+  value       Float
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Liability {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // e.g., Credit Card, Loan
+  value       Float
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model FinancialInsight {
+  id          String   @id @default(cuid())
+  type        String   // e.g., Alert, Recommendation
+  message     String
+  isRead      Boolean  @default(false)
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AIConversation {
+  id          String   @id @default(cuid())
+  role        String   // e.g., user, assistant
+  content     String
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SimulationScenario {
+  id          String   @id @default(cuid())
+  name        String
+  params      Json     // Store the "what-if" parameters (e.g., +5000 income, -1000 expenses)
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

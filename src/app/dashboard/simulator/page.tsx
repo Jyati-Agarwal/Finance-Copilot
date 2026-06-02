@@ -1,119 +1,135 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from "recharts";
 import { Button } from "@/components/ui/button";
+import { Loader2, TrendingUp, Target, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
 
 export default function SimulatorPage() {
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   const [savingsChange, setSavingsChange] = useState(0);
   const [expenseCut, setExpenseCut] = useState(0);
   const [incomeIncrease, setIncomeIncrease] = useState(0);
   const [years, setYears] = useState(5);
 
-  const baseMonthlyIncome = 50000;
-  const baseMonthlyExpense = 35000;
-  const currentSavings = 150000;
+  useEffect(() => {
+    fetch("/api/analytics").then(r => r.json()).then(d => { setAnalytics(d); setLoading(false); }).catch(() => setLoading(false));
+  }, []);
+
+  if (loading) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+
+  const s = analytics?.summary || {};
+  const baseIncome = s.thisMonthIncome || 50000;
+  const baseExpense = s.thisMonthExpense || 35000;
+  const currentBalance = s.currentBalance || 0;
+
+  const monthlyIncome = baseIncome + incomeIncrease;
+  const monthlyExpense = Math.max(0, baseExpense - expenseCut);
+  const monthlySavings = (monthlyIncome - monthlyExpense) + savingsChange;
+
+  const baselineSavings = baseIncome - baseExpense;
+  const additionalSavings = monthlySavings - baselineSavings;
 
   const generateProjection = () => {
     const data = [];
-    const monthlyIncome = baseMonthlyIncome + incomeIncrease;
-    const monthlyExpense = baseMonthlyExpense - expenseCut;
-    const monthlySavings = (monthlyIncome - monthlyExpense) + savingsChange;
-
-    let projectedBalance = currentSavings;
-
+    let current = currentBalance;
+    let baseline = currentBalance;
     for (let i = 0; i <= years; i++) {
-      data.push({
-        year: `Year ${i}`,
-        balance: projectedBalance,
-      });
-      projectedBalance += monthlySavings * 12;
+      data.push({ year: `Year ${i}`, projected: Math.round(current), baseline: Math.round(baseline) });
+      current += monthlySavings * 12;
+      baseline += baselineSavings * 12;
     }
     return data;
   };
 
   const chartData = generateProjection();
+  const projectedNetWorth = chartData[chartData.length - 1]?.projected || 0;
+  const baselineNetWorth = chartData[chartData.length - 1]?.baseline || 0;
+  const improvement = projectedNetWorth - baselineNetWorth;
+
+  const newHealthScore = Math.min(100, Math.round((s.healthScore || 50) + (additionalSavings > 0 ? Math.min(20, additionalSavings / 1000) : Math.max(-20, additionalSavings / 500))));
 
   return (
-    <div className="space-y-6">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">Financial Simulator</h2>
-        <p className="text-muted-foreground">See how small changes affect your long-term wealth.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Financial Simulator</h1>
+        <p className="text-muted-foreground text-sm">See how small changes affect your long-term wealth. Uses your real data.</p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-12">
-        <div className="md:col-span-4 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>What-If Scenarios</CardTitle>
-              <CardDescription>Adjust the sliders to simulate the future.</CardDescription>
-            </CardHeader>
+      {/* Impact Cards */}
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        <Card className="glass-card"><CardContent className="pt-5 pb-4">
+          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Monthly Savings</p>
+          <p className={`text-lg font-bold ${monthlySavings >= 0 ? "text-income" : "text-expense"}`}>₹{monthlySavings.toLocaleString("en-IN")}</p>
+        </CardContent></Card>
+        <Card className="glass-card"><CardContent className="pt-5 pb-4">
+          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">{years}Y Net Worth</p>
+          <p className="text-lg font-bold text-income">₹{projectedNetWorth.toLocaleString("en-IN")}</p>
+        </CardContent></Card>
+        <Card className="glass-card"><CardContent className="pt-5 pb-4">
+          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Improvement</p>
+          <p className={`text-lg font-bold ${improvement >= 0 ? "text-income" : "text-expense"}`}>{improvement >= 0 ? "+" : ""}₹{improvement.toLocaleString("en-IN")}</p>
+        </CardContent></Card>
+        <Card className="glass-card"><CardContent className="pt-5 pb-4">
+          <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Health Score</p>
+          <p className={`text-lg font-bold ${newHealthScore >= 70 ? "text-income" : newHealthScore >= 40 ? "text-[#fbbf24]" : "text-expense"}`}>{newHealthScore}/100</p>
+        </CardContent></Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Controls */}
+        <div className="lg:col-span-4 space-y-4">
+          <Card className="glass-card">
+            <CardHeader className="pb-2"><CardTitle className="text-sm">What-If Scenarios</CardTitle><CardDescription className="text-xs">Adjust sliders to simulate changes.</CardDescription></CardHeader>
             <CardContent className="space-y-6">
-              <div className="space-y-4">
-                <div className="flex justify-between">
-                  <Label>Increase Monthly Savings</Label>
-                  <span className="font-medium text-primary">₹{savingsChange}</span>
+              {[
+                { label: "Extra Monthly Savings", value: savingsChange, set: setSavingsChange, max: 20000, step: 500, fmt: (v: number) => `+₹${v}` },
+                { label: "Monthly Expense Cuts", value: expenseCut, set: setExpenseCut, max: 20000, step: 500, fmt: (v: number) => `-₹${v}` },
+                { label: "Salary Increase", value: incomeIncrease, set: setIncomeIncrease, max: 50000, step: 1000, fmt: (v: number) => `+₹${v}` },
+                { label: "Projection Years", value: years, set: setYears, max: 20, step: 1, min: 1, fmt: (v: number) => `${v} years` },
+              ].map((s) => (
+                <div key={s.label} className="space-y-3">
+                  <div className="flex justify-between"><Label className="text-xs">{s.label}</Label><span className="text-xs font-medium text-primary">{s.fmt(s.value)}</span></div>
+                  <Slider min={s.min || 0} max={s.max} step={s.step} value={[s.value]} onValueChange={(v) => s.set(Array.isArray(v) ? v[0] : v)} />
                 </div>
-                <Slider max={20000} step={500} value={[savingsChange]} onValueChange={(val) => setSavingsChange(val[0])} />
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex justify-between">
-                  <Label>Cut Monthly Expenses</Label>
-                  <span className="font-medium text-primary">₹{expenseCut}</span>
-                </div>
-                <Slider max={20000} step={500} value={[expenseCut]} onValueChange={(val) => setExpenseCut(val[0])} />
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex justify-between">
-                  <Label>Salary Increase</Label>
-                  <span className="font-medium text-primary">₹{incomeIncrease}</span>
-                </div>
-                <Slider max={50000} step={1000} value={[incomeIncrease]} onValueChange={(val) => setIncomeIncrease(val[0])} />
-              </div>
-              
-              <div className="space-y-4">
-                <div className="flex justify-between">
-                  <Label>Projection Timeline</Label>
-                  <span className="font-medium text-primary">{years} Years</span>
-                </div>
-                <Slider max={20} min={1} step={1} value={[years]} onValueChange={(val) => setYears(val[0])} />
-              </div>
-
-              <Button className="w-full" onClick={() => { setSavingsChange(0); setExpenseCut(0); setIncomeIncrease(0); setYears(5); }} variant="outline">
-                Reset Scenarios
-              </Button>
+              ))}
+              <Button className="w-full" variant="secondary" size="sm" onClick={() => { setSavingsChange(0); setExpenseCut(0); setIncomeIncrease(0); setYears(5); }}>Reset</Button>
             </CardContent>
           </Card>
         </div>
 
-        <div className="md:col-span-8">
-          <Card className="h-full">
-            <CardHeader>
-              <CardTitle>Wealth Projection</CardTitle>
-              <CardDescription>Estimated balance over {years} years.</CardDescription>
-            </CardHeader>
+        {/* Chart */}
+        <div className="lg:col-span-8">
+          <Card className="glass-card h-full">
+            <CardHeader className="pb-2"><CardTitle className="text-sm">Wealth Projection</CardTitle></CardHeader>
             <CardContent>
               <div className="h-[400px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="year" />
-                    <YAxis tickFormatter={(val) => `₹${(val/1000).toFixed(0)}k`} />
-                    <Tooltip formatter={(value) => [`₹${value}`, "Balance"]} />
-                    <Legend />
-                    <Line type="monotone" dataKey="balance" stroke="#2563eb" strokeWidth={3} />
-                  </LineChart>
+                  <AreaChart data={chartData}>
+                    <defs>
+                      <linearGradient id="projGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#34d399" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#34d399" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                    <XAxis dataKey="year" stroke="#666" fontSize={12} />
+                    <YAxis stroke="#666" fontSize={12} tickFormatter={(v: any) => `₹${(Number(v) / 100000).toFixed(1)}L`} />
+                    <Tooltip contentStyle={{ background: "rgba(30,30,40,0.95)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12 }} formatter={(v: any) => [`₹${Number(v).toLocaleString("en-IN")}`, ""]} />
+                    <Area type="monotone" dataKey="baseline" stroke="#555" strokeWidth={1} strokeDasharray="5 5" fill="none" name="Current Path" />
+                    <Area type="monotone" dataKey="projected" stroke="#34d399" strokeWidth={2.5} fill="url(#projGrad)" name="Projected" />
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
